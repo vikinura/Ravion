@@ -3,7 +3,7 @@ async function renderCartPage(){
   const summary = document.getElementById('cart-summary');
 
   if(!container || !summary) return;
-  const cart = getCart();
+  const cart = await getCart();
   if(cart.length === 0){
     container.innerHTML = '<p>Keranjang kosong — <a href="products.php">Belanja sekarang</a></p>'; 
     summary.innerHTML = '';
@@ -15,9 +15,10 @@ async function renderCartPage(){
   let total = 0;
 
   for(const item of cart){
-    const p = products.find(x=>String(x.id)===String(item.id));
+    const p = products.find(x=>String(x.id)===String(item.product_id || item.id));
     if(!p) continue;
-    const subtotal = p.price * item.qty;
+    const qty = item.qty || 0;
+    const subtotal = p.price * qty;
     total += subtotal;
     html += `
       <div class="cart-item">
@@ -27,12 +28,12 @@ async function renderCartPage(){
           <div style="font-size:13px;color:gray">Ukuran: ${escapeHtml(item.size || '-')}</div>
           <div style="color:var(--muted)">${escapeHtml(p.brand||'')}</div>
           <div style="margin-top:8px">
-            Rp ${formatRupiah(p.price)} x ${item.qty} = <strong>Rp ${formatRupiah(subtotal)}</strong>
+            Rp ${formatRupiah(p.price)} x ${qty} = <strong>Rp ${formatRupiah(subtotal)}</strong>
           </div>
           <div style="margin-top:8px">
-            <button onclick="decreaseCartQty('${p.id}')">-</button>
-            <span style="padding:0 10px">${item.qty}</span>
-            <button onclick="increaseCartQty('${p.id}')">+</button>
+            <button onclick="updateQty('${p.id}', ${qty - 1}, '${item.size || ''}')">-</button>
+            <span style="padding:0 10px">${qty}</span>
+            <button onclick="updateQty('${p.id}', ${qty + 1}, '${item.size || ''}')">+</button>
             <button style="margin-left:12px" onclick="removeFromCart('${p.id}', '${item.size || ''}')">Hapus</button>
           </div>
         </div>
@@ -51,27 +52,5 @@ async function renderCartPage(){
   `;
 }
 
-function decreaseCartQty(id){
-  const idStr = String(id); 
-  const cart = getCart();
-  const item = cart.find(i=>String(i.id)===idStr); 
-  if(!item) return;
-  updateQty(idStr, item.qty - 1, item.size || null); 
-  renderCartPage();
-}
-
-function increaseCartQty(id){
-  const idStr = String(id); 
-  const cart = getCart();
-  
-  const item = cart.find(i=>String(i.id)===idStr);
-  if(!item) return;
-
-  updateQty(idStr, item.qty + 1, item.size || null);
-  renderCartPage();
-}
-
-// expose
+// expose (already in cart.js)
 window.renderCartPage = renderCartPage;
-window.decreaseCartQty = decreaseCartQty;
-window.increaseCartQty = increaseCartQty;

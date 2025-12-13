@@ -669,3 +669,62 @@ h1{font-size:40px;margin:0 0 12px}
     height: 40px;
   }
 }
+
+.action-row {
+    display: flex;
+    align-items: center;
+    gap: 8px; /* Jarak antar elemen */
+    margin-top: 12px;
+}
+
+/* 2. Tombol Plus (+) dan Minus (-) */
+.btn-qty {
+    display: inline-flex;       
+    justify-content: center;    
+    align-items: center;        
+    width: 32px;                
+    height: 32px;               
+    border: 1px solid #ddd;     
+    border-radius: 6px;         
+    background-color: #fff;     
+    color: #333;                
+    text-decoration: none;      
+    font-weight: bold;
+    font-size: 18px; /* Ukuran simbol +/- */
+    transition: all 0.2s;       
+    line-height: 0; /* Agar simbol pas di tengah vertikal */
+}
+
+.btn-qty:hover {
+    background-color: #f5f5f5;
+    border-color: #bbb;
+    color: #000;
+}
+
+/* 3. Angka Quantity */
+.qty-display {
+    font-weight: bold;
+    font-size: 14px;
+    min-width: 24px;
+    text-align: center;
+}
+
+/* 4. Tombol Hapus (Style Outline/Garis) */
+.btn-delete {
+    display: inline-block;
+    margin-left: 12px;          
+    padding: 6px 12px;          
+    font-size: 12px;
+    color: #dc3545;             
+    background-color: transparent;     
+    border: 1px solid #dc3545;  
+    border-radius: 50px; /* Bentuk kapsul */       
+    text-decoration: none;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.btn-delete:hover {
+    background-color: #dc3545;  
+    color: #fff;                
+}

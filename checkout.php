@@ -1,16 +1,42 @@
 <?php
-
 $page_title = 'Checkout Pembayaran';
 require 'header.php'; 
-
 require 'db_connect.php'; 
 
-$cart_items = $_SESSION['current_cart'] ?? [];
+// [FIX]: Ambil User ID atau Session ID untuk query database
+$user_id = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
+$session_id = session_id();
+
+$cart_items = [];
+
+// [FIX]: Query mengambil item keranjang dari TABEL DATABASE (carts)
+if ($user_id !== null) {
+    // Jika user login, ambil berdasarkan user_id
+    $sql_cart = "SELECT product_id as id, size, qty FROM carts WHERE user_id = ?";
+    $stmt_cart = $conn->prepare($sql_cart);
+    $stmt_cart->bind_param('i', $user_id);
+} else {
+    // Jika tamu, ambil berdasarkan session_id
+    $sql_cart = "SELECT product_id as id, size, qty FROM carts WHERE user_id IS NULL AND session_id = ?";
+    $stmt_cart = $conn->prepare($sql_cart);
+    $stmt_cart->bind_param('s', $session_id);
+}
+
+if ($stmt_cart) {
+    $stmt_cart->execute();
+    $res_cart = $stmt_cart->get_result();
+    while ($row = $res_cart->fetch_assoc()) {
+        $cart_items[] = $row;
+    }
+    $stmt_cart->close();
+}
+
+// Lanjutkan logika checkout seperti biasa
 $cart_ids = array_column($cart_items, 'id');
 $cart_details = [];
 $total_price = 0;
 
-// Tampilkan pesan error jika ada (dari proses gagal di checkout_process.php)
+// Tampilkan pesan error session jika ada (dari proses gagal)
 if (isset($_SESSION['error_message'])) {
     echo '<div style="background-color:#f8d7da;color:#721c24;padding:15px;margin:15px auto;border-radius:5px;max-width:800px;">';
     echo '<strong>⚠️ Gagal Memproses Pesanan:</strong> ' . htmlspecialchars($_SESSION['error_message']);
@@ -18,13 +44,12 @@ if (isset($_SESSION['error_message'])) {
     unset($_SESSION['error_message']); 
 }
 
-// --- REVISI KRUSIAL: MENGGUNAKAN PREPARED STATEMENT ---
 if (!empty($cart_ids)) {
-    // 1. Buat placeholder sebanyak ID yang ada
+    // 1. Buat placeholder untuk SQL IN (?)
     $placeholders = implode(',', array_fill(0, count($cart_ids), '?')); 
-    // 2. Tentukan tipe data (semua ID adalah integer)
     $types = str_repeat('i', count($cart_ids));
     
+    // 2. Ambil detail produk berdasarkan ID yang ada di keranjang
     $sql = "SELECT id_product, name, brand, price, image1 FROM products WHERE id_product IN ($placeholders)";
     
     $stmt = $conn->prepare($sql);
@@ -33,13 +58,8 @@ if (!empty($cart_ids)) {
          die('Prepare statement error: ' . htmlspecialchars($conn->error));
     }
     
-    // Bind parameter (mengikat tipe data dan nilai ID)
     $stmt->bind_param($types, ...$cart_ids); 
-    
-    // Jalankan statement
     $stmt->execute();
-    
-    // Ambil hasil
     $result = $stmt->get_result();
     
     $product_map = [];
@@ -49,9 +69,8 @@ if (!empty($cart_ids)) {
         }
     }
     $stmt->close(); 
-    // --- AKHIR REVISI KRUSIAL ---
     
-
+    // 3. Gabungkan data cart (qty/size) dengan data produk (nama/harga)
     foreach ($cart_items as $item) {
         $product = $product_map[$item['id']] ?? null;
         if ($product) {
@@ -66,13 +85,12 @@ if (!empty($cart_ids)) {
     }
 }
 
-
+// [PENTING]: Jika keranjang kosong (dari database), baru lempar ke products.php
 if (empty($cart_details)) {
-    // Pastikan user tidak bisa checkout jika keranjang kosong
+    // Opsional: Anda bisa redirect ke cart.php atau products.php
     header('Location: products.php'); 
     exit;
 }
-
 ?>
 
   <main class="checkout-container">
@@ -81,7 +99,7 @@ if (empty($cart_details)) {
       <form id="checkoutForm" action="checkout_process.php" method="POST">
         <label>Nama Lengkap</label>
         <input type="text" name="nama_lengkap" required 
-            value="<?php echo htmlspecialchars($_POST['nama_lengkap'] ?? ''); // Contoh mempertahankan input ?>" />
+            value="<?php echo htmlspecialchars($_POST['nama_lengkap'] ?? ''); ?>" />
 
         <label>Email</label>
         <input type="email" name="email" required 
@@ -101,6 +119,8 @@ if (empty($cart_details)) {
           <option value="va-bca">Virtual Account BCA</option>
           <option value="tf-bca">Transfer BCA</option>
         </select>
+        
+        <input type="hidden" name="total_price" value="<?php echo $total_price; ?>">
 
         <button type="submit" class="btn-bayar">Lanjut ke Instruksi Pembayaran</button>
       </form>
@@ -143,6 +163,4 @@ if (empty($cart_details)) {
     </div>
 </div>
 
-<?php
-require 'footer.php'; 
-?>
+<?php require 'footer.php'; ?>

@@ -1,41 +1,51 @@
 <?php
 $page_title = 'Keranjang Belanja';
 require 'header.php'; 
-
 require 'db_connect.php'; 
+
+// quick DB sanity check
+if (!isset($conn) || !($conn instanceof mysqli)) {
+    die('Database connection error: $conn not available. Periksa db_connect.php');
+}
 
 $cart_details = [];
 $total_price = 0;
 
+$user_id = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
+$session_id = session_id();
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cart_data'])) {
+$cart_items = [];
 
-    $cart_data = json_decode($_POST['cart_data'], true); 
-    $_SESSION['current_cart'] = $cart_data; 
-
-    header('Location: cart.php');
-    exit;
+if ($user_id !== null) {
+    $sql = "SELECT id, product_id, `size`, qty FROM carts WHERE user_id = ?";
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) { die('DB prepare failed: ' . $conn->error); }
+    $stmt->bind_param('i', $user_id);
+} else {
+    $sql = "SELECT id, product_id, `size`, qty FROM carts WHERE user_id IS NULL AND session_id = ?";
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) { die('DB prepare failed: ' . $conn->error); }
+    $stmt->bind_param('s', $session_id);
 }
-
-
-$cart_items = $_SESSION['current_cart'] ?? [];
+$stmt->execute();
+$res = $stmt->get_result();
+while ($r = $res->fetch_assoc()) {
+    $cart_items[] = ['cart_id' => $r['id'], 'id' => $r['product_id'], 'size' => $r['size'], 'qty' => (int)$r['qty']];
+}
+$stmt->close();
 
 $cart_ids = array_column($cart_items, 'id');
 
 if (!empty($cart_ids)) {
-
     $ids_str = implode(',', array_map('intval', $cart_ids));
-    
     $sql = "SELECT id_product, name, brand, price, image1 FROM products WHERE id_product IN ($ids_str)";
     $result = $conn->query($sql);
-    
+    if ($result === false) { die('Products query failed: ' . $conn->error); }
+
     $product_map = [];
-    if ($result) {
-        while($row = $result->fetch_assoc()) {
-            $product_map[$row['id_product']] = $row;
-        }
+    while($row = $result->fetch_assoc()) {
+        $product_map[$row['id_product']] = $row;
     }
-    
 
     foreach ($cart_items as $item) {
         $product = $product_map[$item['id']] ?? null;
@@ -50,42 +60,43 @@ if (!empty($cart_ids)) {
         }
     }
 }
-
 ?>
-
-
 <main class="container cart-section">
     <h2>Keranjang Belanja</h2>
      <div id="cart-items">
-     
+
        <?php if (empty($cart_details)): ?>
             <p>Keranjang kosong — <a href="products.php">Belanja sekarang</a></p>
        <?php else: ?>
-        
-        <?php foreach ($cart_details as $detail): 
+
+        <?php foreach ($cart_details as $detail):
             $p = $detail['product'];
             $item = $detail['item'];
-            $encoded_size = urlencode($item['size']); // Encode Size untuk URL
+            $encoded_size = urlencode($item['size']);
         ?>
            <div class="cart-item">
                 <img src="upload/<?php echo htmlspecialchars($p['image1']); ?>" alt="<?php echo htmlspecialchars($p['name']); ?>" />
-                
+
                 <div style="flex:1">
                     <div style="font-weight:700"><?php echo htmlspecialchars($p['name']); ?></div>
                     <div style="font-size:13px;color:gray">Ukuran: <?php echo htmlspecialchars($item['size']); ?></div>
                     <div style="color:var(--muted)"><?php echo htmlspecialchars($p['brand']); ?></div>
-                    
+
                     <div style="margin-top:8px">
                         Rp <?php echo number_format($p['price'], 0, ',', '.'); ?> x <?php echo $item['qty']; ?> = <strong>Rp <?php echo number_format($detail['subtotal'], 0, ',', '.'); ?></strong>
                     </div>
-                    
-                    <div style="margin-top:8px">
-                        <button onclick="window.location.href='cart_action.php?action=dec&id=<?php echo $p['id_product']; ?>&size=<?php echo $encoded_size; ?>'">-</button>
-                        <span style="padding:0 10px"><?php echo $item['qty']; ?></span>
-                        <button onclick="window.location.href='cart_action.php?action=inc&id=<?php echo $p['id_product']; ?>&size=<?php echo $encoded_size; ?>'">+</button>
-                        <button style="margin-left:12px" onclick="window.location.href='cart_action.php?action=rem&id=<?php echo $p['id_product']; ?>&size=<?php echo $encoded_size; ?>'">Hapus</button>
+
+                    <div class="action-row">
+                    <a class="btn-qty" href="cart_action.php?action=dec&id=<?php echo $p['id_product']; ?>&size=<?php echo $encoded_size; ?>">&minus;</a>
+    
+                    <span class="qty-display"><?php echo $item['qty']; ?></span>
+    
+                    <a class="btn-qty" href="cart_action.php?action=inc&id=<?php echo $p['id_product']; ?>&size=<?php echo $encoded_size; ?>">&plus;</a>
+    
+                     <a class="btn-delete" href="cart_action.php?action=rem&id=<?php echo $p['id_product']; ?>&size=<?php echo $encoded_size; ?>">
+                      Hapus
+                    </a>
                     </div>
-                </div>
             </div>
         <?php endforeach; ?>
 
@@ -99,37 +110,9 @@ if (!empty($cart_ids)) {
         </div>
     </div>
     <?php endif; ?>
-    
+
   </main>
 
 <?php
-require 'footer.php'; // <-- MEMANGGIL FOOTER.PHP
+require 'footer.php';
 ?>
-
-<script src="js/cart.js"></script>
-<script>
-    // JS ini berjalan pertama kali untuk mengirim localStorage ke PHP Session
-    document.addEventListener('DOMContentLoaded', () => {
-        const cartData = getCart(); // Fungsi dari cart.js
-        
-        // Periksa apakah ada item di localStorage dan belum ada di Session PHP
-        const isSessionEmpty = <?php echo json_encode(empty($_SESSION['current_cart'])); ?>;
-
-        if (cartData.length > 0 && isSessionEmpty) {
-            
-            // Membuat form tersembunyi dan submit secara otomatis
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = 'cart.php'; 
-            
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = 'cart_data';
-            input.value = JSON.stringify(cartData);
-            
-            form.appendChild(input);
-            document.body.appendChild(form);
-            form.submit();
-        }
-    });
-</script>
